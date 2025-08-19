@@ -1,0 +1,259 @@
+!pip install yfinance pandas requests beautifulsoup4 plotly --quiet
+
+import yfinance as yf
+import pandas as pd
+import requests
+from bs4 import BeautifulSoup
+import plotly.graph_objects as go
+
+tesla = yf.Ticker("TSLA")
+tesla_data = tesla.history(period="max")
+tesla_data.reset_index(inplace=True)
+print("Tesla Stock Data (First 5 rows):")
+display(tesla_data.head())
+
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+import time
+
+headers = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+}
+
+url_tesla = "https://www.macrotrends.net/stocks/charts/TSLA/tesla/revenue"
+print("Fetching data from URL...")
+
+time.sleep(1)
+response = requests.get(url_tesla, headers=headers)
+html_data = response.text
+soup = BeautifulSoup(html_data, "html.parser")
+
+tesla_revenue = pd.DataFrame(columns=["Date", "Revenue"])
+
+print(f"Page title: {soup.title.text if soup.title else 'No title found'}")
+
+print("\nSearching for tables with revenue data...")
+tables = soup.find_all("table")
+print(f"Found {len(tables)} tables on the page")
+
+revenue_table = None
+for i, table in enumerate(tables):
+    table_text = table.get_text().lower()
+    if "revenue" in table_text and ("quarterly" in table_text or "annual" in table_text):
+        print(f"Table {i+1} likely contains revenue data")
+        revenue_table = table
+        
+        rows = table.find_all("tr")
+        for row in rows[1:]:  
+            cols = row.find_all("td")
+            if len(cols) >= 2:  
+                date = cols[0].text.strip()
+                revenue = cols[1].text.strip().replace("$","").replace(",","")
+                if date and revenue:  
+                    tesla_revenue = pd.concat(
+                        [tesla_revenue, pd.DataFrame({"Date":[date], "Revenue":[revenue]})],
+                        ignore_index=True
+                    )
+
+if len(tesla_revenue) == 0:
+    print("\nNo data found with the first approach. Trying alternative method...")
+    
+    revenue_divs = soup.find_all("div", string=lambda text: text and "revenue" in text.lower())
+    for div in revenue_divs:
+        print(f"Found potential revenue section: {div.text.strip()}")
+        
+        parent = div.parent
+        for _ in range(3):  # Check up to 3 levels up
+            if parent:
+                nearby_table = parent.find("table")
+                if nearby_table:
+                    print("Found table near revenue heading")
+                    rows = nearby_table.find_all("tr")
+                    for row in rows[1:]:  # Skip header row
+                        cols = row.find_all("td")
+                        if len(cols) >= 2:
+                            date = cols[0].text.strip()
+                            revenue = cols[1].text.strip().replace("$","").replace(",","")
+                            if date and revenue:
+                                tesla_revenue = pd.concat(
+                                    [tesla_revenue, pd.DataFrame({"Date":[date], "Revenue":[revenue]})],
+                                    ignore_index=True
+                                )
+                    break
+                parent = parent.parent
+            else:
+                break
+
+tesla_revenue = tesla_revenue[tesla_revenue["Revenue"] != ""]
+
+if len(tesla_revenue) > 0:
+    print("\nTesla Revenue Data (Last 5 rows):")
+    print(tesla_revenue.tail())
+else:
+    print("\nNo revenue data could be extracted. The website structure may have changed significantly.")
+    print("Consider inspecting the page manually to identify the new structure.")
+    
+    print("\nPage structure overview:")
+    for i, table in enumerate(tables[:3]):  # Show first 3 tables
+        print(f"\nTable {i+1} preview:")
+        rows = table.find_all("tr")[:2]  # First 2 rows
+        for row in rows:
+            print([col.text.strip() for col in row.find_all(["th", "td"])])
+
+
+gme = yf.Ticker("GME")
+gme_data = gme.history(period="max")
+gme_data.reset_index(inplace=True)
+print("GameStop Stock Data (First 5 rows):")
+display(gme_data.head()) 
+
+
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+import time
+
+# Add headers to mimic a browser request and avoid being blocked
+headers = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+}
+
+url_gme = "https://www.macrotrends.net/stocks/charts/GME/gamestop/revenue"
+print("Fetching GameStop revenue data...")
+
+# Add a delay to avoid being blocked
+time.sleep(1)
+response = requests.get(url_gme, headers=headers)
+html_data_gme = response.text
+soup_gme = BeautifulSoup(html_data_gme, "html.parser")
+
+gme_revenue = pd.DataFrame(columns=["Date", "Revenue"])
+
+# Try the table with class first
+table_gme = soup_gme.find("table", {"class": "historical_data_table table"})
+
+if table_gme is not None:
+    print("Found table with the specified class.")
+    # Extract rows from the correct table
+    for row in table_gme.find_all("tr"):
+        cols = row.find_all("td")
+        if len(cols) == 2:
+            date = cols[0].text.strip()
+            revenue = cols[1].text.strip().replace("$", "").replace(",", "")
+            if revenue != "":
+                gme_revenue = pd.concat(
+                    [gme_revenue, pd.DataFrame({"Date": [date], "Revenue": [revenue]})],
+                    ignore_index=True
+                )
+else:
+    # Fallback method - more targeted approach
+    print("Table not found with the specified class. Trying alternative approach...")
+    
+    # Look for tables that might contain revenue data
+    tables = soup_gme.find_all("table")
+    print(f"Found {len(tables)} tables on the page")
+    
+    # First, try to find tables with revenue-related text nearby
+    revenue_table = None
+    for i, table in enumerate(tables):
+        # Check if "Revenue" is in the table or nearby text
+        table_text = table.get_text().lower()
+        if "revenue" in table_text and ("quarterly" in table_text or "annual" in table_text):
+            print(f"Table {i+1} likely contains revenue data")
+            revenue_table = table
+            break
+    
+    # If we found a likely revenue table, extract data from it
+    if revenue_table:
+        for row in revenue_table.find_all("tr"):
+            cols = row.find_all("td")
+            if len(cols) == 2:
+                date = cols[0].text.strip()
+                revenue = cols[1].text.strip().replace("$", "").replace(",", "")
+                if "Revenue" not in date and revenue != "":
+                    gme_revenue = pd.concat(
+                        [gme_revenue, pd.DataFrame({"Date": [date], "Revenue": [revenue]})],
+                        ignore_index=True
+                    )
+    else:
+        # If no specific revenue table was identified, try all tables
+        print("No specific revenue table identified. Checking all tables...")
+        for i, potential_table in enumerate(tables):
+            print(f"Checking table {i+1}...")
+            rows_with_data = 0
+            temp_data = []
+            
+            for row in potential_table.find_all("tr"):
+                cols = row.find_all("td")
+                if len(cols) == 2:
+                    date = cols[0].text.strip()
+                    revenue = cols[1].text.strip().replace("$", "").replace(",", "")
+                    if "Revenue" not in date and revenue != "":
+                        temp_data.append({"Date": date, "Revenue": revenue})
+                        rows_with_data += 1
+            
+            # If this table has a significant number of rows, it's likely our target
+            if rows_with_data > 5:
+                print(f"Found table {i+1} with {rows_with_data} rows of data")
+                for item in temp_data:
+                    gme_revenue = pd.concat(
+                        [gme_revenue, pd.DataFrame({"Date": [item["Date"]], "Revenue": [item["Revenue"]]})],
+                        ignore_index=True
+                    )
+                break
+
+gme_revenue = gme_revenue[gme_revenue["Revenue"] != ""]
+try:
+    gme_revenue["Revenue"] = pd.to_numeric(gme_revenue["Revenue"])
+    if len(gme_revenue) > 0:
+        try:
+            gme_revenue["Date"] = pd.to_datetime(gme_revenue["Date"])
+            gme_revenue = gme_revenue.sort_values("Date", ascending=False)
+        except:
+            pass
+except:
+    print("Warning: Could not convert Revenue column to numeric values")
+
+if len(gme_revenue) > 0:
+    print(f"\nSuccessfully extracted {len(gme_revenue)} rows of GameStop revenue data")
+    print("GameStop Revenue Data (Last 5 rows):")
+    display(gme_revenue.head())
+else:
+    print("\nNo revenue data could be extracted. The website structure may have changed significantly.")
+    print("Consider inspecting the page manually to identify the new structure.")
+
+
+def make_graph(stock_data, revenue_data, title, stock_col="Close"):
+    fig = go.Figure()
+    
+    # Stock price line
+    fig.add_trace(go.Scatter(
+        x=stock_data['Date'],
+        y=stock_data[stock_col],
+        name="Stock Price",
+        mode='lines'
+    ))
+    
+    # Revenue bar
+    fig.add_trace(go.Bar(
+        x=revenue_data['Date'],
+        y=revenue_data['Revenue'],
+        name="Revenue"
+    ))
+    
+    fig.update_layout(
+        title=title,
+        xaxis_title="Date",
+        yaxis_title="USD",
+        xaxis_rangeslider_visible=True
+    )
+    fig.show()
+
+
+make_graph(tesla_data, tesla_revenue, "Tesla Stock Price vs Revenue")
+
+
+
+
+make_graph(gme_data, gme_revenue, "GameStop Stock Price vs Revenue")
